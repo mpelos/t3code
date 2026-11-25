@@ -26,6 +26,7 @@ import * as Receipts from "../orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import { ProjectionStoreThreadNotFoundError } from "../orchestration-v2/ProjectionStore.ts";
 import { LiveStreamBufferError } from "../orchestration-v2/LiveStreamBudget.ts";
 import { EventSinkStreamError } from "../orchestration-v2/EventSink.ts";
 
@@ -205,11 +206,8 @@ const encodeObservationIdentity = Schema.encodeSync(Schema.fromJsonString(Schema
 
 const sameCommands = (a: ReadonlyArray<CommandId>, b: ReadonlyArray<CommandId>) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
-const commandsFor = (plan: RequestPlan) =>
-  plan.newThread === null
-    ? [plan.commandId]
-    : [plan.commandId, CommandId.make(`${plan.commandId}:initial-message`)];
 
+const isMissingProjection = Schema.is(ProjectionStoreThreadNotFoundError);
 const isReadError = Schema.is(T3ReadError);
 const isRefused = Schema.is(AcceptRefused);
 const isThreadMissing = Schema.is(ThreadMissing);
@@ -237,13 +235,26 @@ const make = Effect.gen(function* () {
       .getByCommandId(commandId)
       .pipe(Effect.mapError((cause) => new T3ReadError({ threadId, cause })));
   });
+  const commandsFor = Effect.fn("EditaiiT3Adapter.commandsFor")(function* (plan: RequestPlan) {
+    const ids = [plan.commandId];
+    if (plan.newThread !== null) {
+      const initial = CommandId.make(`${plan.commandId}:initial-message`);
+      if (Option.isSome(yield* receipt(plan.threadId, initial))) ids.push(initial);
+    }
+    return ids;
+  });
   const snapshot = Effect.fn("EditaiiT3Adapter.snapshot")(function* (threadId: ThreadId) {
     return yield* Effect.gen(function* () {
       // The shell only says whether the thread exists. Deletion is read from the snapshot itself, so
       // a thread deleted between the two reads is never taken for a live one.
       if ((yield* engine.getThreadShell(threadId)) === null) return null;
-      const state = yield* engine.getThreadSnapshot(threadId);
-      return state.projection.thread.deletedAt === null ? state : null;
+      const state = yield* engine.getThreadSnapshot(threadId).pipe(
+        Effect.catchIf(
+          (error) => isMissingProjection(error.cause),
+          () => Effect.succeed(null),
+        ),
+      );
+      return state?.projection.thread.deletedAt === null ? state : null;
     }).pipe(Effect.mapError((cause) => new T3ReadError({ threadId, cause })));
   });
   const evidence = Effect.fn("EditaiiT3Adapter.evidence")(function* (
@@ -252,10 +263,13 @@ const make = Effect.gen(function* () {
     commandIds: ReadonlyArray<CommandId>,
     projection: OrchestrationV2ThreadProjection,
   ) {
+    if (commandIds.length < 1 || commandIds.length > 2) return null;
+    let createsThread = false;
     for (const [index, commandId] of commandIds.entries()) {
       const r = yield* receipt(threadId, commandId);
-      const expectedType =
-        commandIds.length === 2 && index === 0 ? "thread.create" : "message.dispatch";
+      if (index === 0 && Option.isSome(r)) createsThread = r.value.commandType === "thread.create";
+      if (index === 0 && commandIds.length === 2 && !createsThread) return null;
+      const expectedType = createsThread && index === 0 ? "thread.create" : "message.dispatch";
       if (
         Option.isNone(r) ||
         r.value.status !== "accepted" ||
@@ -270,7 +284,7 @@ const make = Effect.gen(function* () {
     );
     if (message === undefined || run === undefined) return null;
     // Release starts execution, not acceptance. Its receipt is never added later to the immutable acceptance.
-    if (commandIds.length === 2) {
+    if (createsThread) {
       const release = yield* receipt(threadId, CommandId.make(`${commandIds[0]}:release`));
       if (
         Option.isSome(release) &&
@@ -290,7 +304,7 @@ const make = Effect.gen(function* () {
     plan: RequestPlan,
     known: Acceptance | null,
   ): Effect.fn.Return<Inspection, T3ReadError> {
-    const ids = commandsFor(plan);
+    const ids = yield* commandsFor(plan);
     if (
       known &&
       (known.threadId !== plan.threadId ||
@@ -305,7 +319,12 @@ const make = Effect.gen(function* () {
         ? { type: "mismatch", reason: "thread" }
         : { type: "absent" };
     }
-    const found = yield* evidence(plan.threadId, plan.messageId, ids, state.projection);
+    const root = yield* receipt(plan.threadId, plan.commandId);
+    const found =
+      Option.isSome(root) &&
+      root.value.commandType === (plan.newThread === null ? "message.dispatch" : "thread.create")
+        ? yield* evidence(plan.threadId, plan.messageId, ids, state.projection)
+        : null;
     if (found === null) {
       const message = state.projection.messages.find((m) => m.id === plan.messageId);
       const written = yield* Effect.forEach(ids, (id) => receipt(plan.threadId, id));
@@ -321,7 +340,9 @@ const make = Effect.gen(function* () {
     return { type: "found", acceptance: found };
   });
   const refused = Effect.fn("EditaiiT3Adapter.refused")(function* (plan: RequestPlan) {
-    const rows = yield* Effect.forEach(commandsFor(plan), (id) => receipt(plan.threadId, id));
+    const rows = yield* Effect.forEach(yield* commandsFor(plan), (id) =>
+      receipt(plan.threadId, id),
+    );
     const message = rows.at(-1);
     if (message && Option.isSome(message) && message.value.status === "accepted") return false;
     return rows.some((r) => Option.isSome(r) && r.value.status === "rejected");

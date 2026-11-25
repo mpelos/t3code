@@ -1,3 +1,4 @@
+import { T, Var, useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type EditaiiActivity,
@@ -46,9 +47,10 @@ import {
 } from "./EditaiiSettings.logic";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
-import { searchableSetting } from "./settingsSearch";
+import { useSearchableSetting } from "./settingsSearch";
 
 export function EditaiiSettings() {
+  const searchableSetting = useSearchableSetting();
   const { environment } = useSettingsScope();
   return (
     <SettingsPageContainer>
@@ -61,7 +63,7 @@ export function EditaiiSettings() {
           />
         ) : (
           <p className="px-4 py-3 text-sm text-muted-foreground">
-            Choose an environment to connect it to Editaii.
+            <T>Choose an environment to connect it to Editaii.</T>
           </p>
         )}
       </SettingsSection>
@@ -76,14 +78,17 @@ function EnvironmentConnection({
   environmentId: EnvironmentId;
   label: string;
 }) {
+  const gt = useGT();
   const result = useAtomValue(editaiiEnvironment.state({ environmentId, input: {} }));
   const panel = AsyncResult.getOrElse(result, () => null);
   if (!panel)
     return (
       <p className="px-4 py-3 text-sm text-muted-foreground">
         {AsyncResult.isFailure(result)
-          ? "Could not read this environment's Editaii connection. Reconnect the environment or update T3."
-          : "Loading Editaii connection…"}
+          ? gt(
+              "Could not read this environment's Editaii connection. Reconnect the environment or update T3.",
+            )
+          : gt("Loading Editaii connection…")}
       </p>
     );
   return (
@@ -105,6 +110,7 @@ function ConnectionForm({
   label: string;
   panel: EditaiiPanel;
 }) {
+  const gt = useGT();
   const state = panel.connection;
   const [origin, setOrigin] = useState(state.origin ?? "");
   const [machineName, setMachineName] = useState(label);
@@ -135,7 +141,7 @@ function ConnectionForm({
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
       setError(
-        failure instanceof Error ? failure.message : "Could not update the Editaii connection.",
+        failure instanceof Error ? failure.message : gt("Could not update the Editaii connection."),
       );
     }
   }
@@ -148,18 +154,25 @@ function ConnectionForm({
     setPending(false);
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : "Could not disconnect from Editaii.");
+      setError(
+        failure instanceof Error ? failure.message : gt("Could not disconnect from Editaii."),
+      );
     } else if (result.value === "not_current") {
-      setError("The connection changed since it was shown. Review it and try again.");
+      setError(gt("The connection changed since it was shown. Review it and try again."));
     }
   }
 
   return (
     <div className="grid gap-5 px-4 py-3">
       <p className="text-sm text-muted-foreground">
-        Pairing opens the browser on <strong>{label}</strong>, the computer running this T3
-        environment. Complete the Editaii sign-in and confirmation on that computer, even when you
-        are using T3 remotely.
+        <T>
+          Pairing opens the browser on{" "}
+          <strong>
+            <Var>{label}</Var>
+          </strong>
+          , the computer running this T3 environment. Complete the Editaii sign-in and confirmation
+          on that computer, even when you are using T3 remotely.
+        </T>
       </p>
       <form
         className="grid gap-2"
@@ -169,7 +182,7 @@ function ConnectionForm({
         }}
       >
         <label className="text-sm font-medium" htmlFor="editaii-origin">
-          Editaii origin
+          <T>Editaii origin</T>
         </label>
         <div className="flex flex-wrap gap-2">
           <div className="min-w-0 flex-1">
@@ -190,12 +203,14 @@ function ConnectionForm({
             variant="outline"
             disabled={disabled || !disconnected || !origin.trim() || origin.trim() === state.origin}
           >
-            Save origin
+            <T>Save origin</T>
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          The origin can only be changed while disconnected.{" "}
-          {state.origin ? `Saved origin: ${state.origin}` : "Save the origin before pairing."}
+          <T>The origin can only be changed while disconnected.</T>{" "}
+          {state.origin
+            ? gt("Saved origin: {origin}", { origin: state.origin })
+            : gt("Save the origin before pairing.")}
         </p>
       </form>
       <form
@@ -206,7 +221,7 @@ function ConnectionForm({
         }}
       >
         <label className="text-sm font-medium" htmlFor="editaii-machine-name">
-          Machine name in Editaii
+          <T>Machine name in Editaii</T>
         </label>
         <Input
           id="editaii-machine-name"
@@ -227,21 +242,21 @@ function ConnectionForm({
               origin.trim() !== state.origin
             }
           >
-            Connect to Editaii
+            <T>Connect to Editaii</T>
           </Button>
         </div>
       </form>
       <div className="grid gap-2" role="status" aria-live="polite">
         <p className="text-sm font-medium">
           {state.status === "connected"
-            ? "Connected to Editaii"
+            ? gt("Connected to Editaii")
             : state.status === "pairing"
-              ? "Waiting for the browser confirmation"
+              ? gt("Waiting for the browser confirmation")
               : state.status === "redeeming"
-                ? "Completing pairing…"
+                ? gt("Completing pairing…")
                 : state.status === "error"
-                  ? "Connection needs attention"
-                  : "Disconnected"}
+                  ? gt("Connection needs attention")
+                  : gt("Disconnected")}
         </p>
         {state.machine && (
           <p className="text-sm text-muted-foreground">
@@ -253,8 +268,8 @@ function ConnectionForm({
         )}
         {panel.connector.journal && (
           <p className="text-sm text-destructive">
-            {editaiiJournalProblemMessage(panel.connector.journal)} Editaii requests wait on this
-            computer until it is fixed.
+            {editaiiJournalProblemMessage(panel.connector.journal)}{" "}
+            <T>Editaii requests wait on this computer until it is fixed.</T>
           </p>
         )}
         {error && (
@@ -266,17 +281,17 @@ function ConnectionForm({
       <div className="flex flex-wrap gap-2">
         {state.canReopen && (
           <Button variant="outline" disabled={disabled} onClick={() => void run("reopen")}>
-            Open browser again
+            <T>Open browser again</T>
           </Button>
         )}
         {target?.type === "link" && (
           <Button variant="outline" disabled={disabled} onClick={() => setConfirming(target)}>
-            Disconnect
+            <T>Disconnect</T>
           </Button>
         )}
         {target?.type === "attempt" && (
           <Button variant="outline" disabled={disabled} onClick={() => void end(target)}>
-            Cancel pairing
+            <T>Cancel pairing</T>
           </Button>
         )}
       </div>
@@ -288,7 +303,7 @@ function ConnectionForm({
       {panel.activity && (
         <section className="grid gap-2" aria-labelledby="editaii-activity">
           <h3 id="editaii-activity" className="text-sm font-medium">
-            Editaii work on this computer
+            <T>Editaii work on this computer</T>
           </h3>
           <ActivityList environmentId={environmentId} activity={panel.activity} />
         </section>
@@ -302,10 +317,12 @@ function ConnectionForm({
         <AlertDialogPopup>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Disconnect {state.machine?.nome ?? "this computer"} from Editaii?
+              {gt("Disconnect {name} from Editaii?", {
+                name: state.machine?.nome ?? gt("this computer"),
+              })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              This removes the Editaii credentials of this T3 environment.
+              <T>This removes the Editaii credentials of this T3 environment.</T>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="grid max-h-[50vh] gap-3 overflow-y-auto px-6 pb-4">
@@ -313,21 +330,29 @@ function ConnectionForm({
               <ActivityList environmentId={environmentId} activity={panel.activity} />
             )}
             <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
-              <li>Threads already running in T3 keep running. Disconnecting does not stop them.</li>
-              <li>Nothing more returns to Editaii from this computer: no results, no updates.</li>
               <li>
-                The machine stays registered in Editaii. Revoke it there to remove its access.
+                <T>Threads already running in T3 keep running. Disconnecting does not stop them.</T>
+              </li>
+              <li>
+                <T>Nothing more returns to Editaii from this computer: no results, no updates.</T>
+              </li>
+              <li>
+                <T>
+                  The machine stays registered in Editaii. Revoke it there to remove its access.
+                </T>
               </li>
             </ul>
           </div>
           <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="outline" />}>
+              <T>Cancel</T>
+            </AlertDialogClose>
             <Button
               variant="destructive"
               disabled={disabled}
               onClick={() => confirming && void end(confirming)}
             >
-              Disconnect
+              <T>Disconnect</T>
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>
@@ -345,6 +370,7 @@ function ProjectChoice({
   projectId: ProjectId | null;
   configuration: EditaiiConfiguration;
 }) {
+  const gt = useGT();
   const projects = useProjects().filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
@@ -368,14 +394,14 @@ function ProjectChoice({
     setPending(false);
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : "Could not choose the project.");
+      setError(failure instanceof Error ? failure.message : gt("Could not choose the project."));
     }
   }
 
   return (
     <div className="grid gap-2">
       <p id="editaii-project" className="text-sm font-medium">
-        Project for new conversations
+        <T>Project for new conversations</T>
       </p>
       <Select
         value={projectId ?? ""}
@@ -386,8 +412,8 @@ function ProjectChoice({
           <SelectValue>{chosen}</SelectValue>
         </SelectTrigger>
         <SelectPopup>
-          <SelectItem value="" label="No project">
-            No project
+          <SelectItem value="" label={gt("No project")}>
+            <T>No project</T>
           </SelectItem>
           {projects.map((project) => (
             <SelectItem key={project.id} value={project.id} label={project.title}>
@@ -432,10 +458,15 @@ function ReadyConfiguration({
     ) ?? model;
   return (
     <p className="text-xs text-muted-foreground">
-      New conversations run in {configuration.projectTitle} with{" "}
-      <strong className="font-medium text-foreground">{modelName}</strong> on {instance},{" "}
-      {runtimeModeConfig[configuration.runtimeMode].label.toLowerCase()}. Change these in the
-      project's settings.
+      <T>
+        New conversations run in <Var>{configuration.projectTitle}</Var> with{" "}
+        <strong className="font-medium text-foreground">
+          <Var>{modelName}</Var>
+        </strong>{" "}
+        on <Var>{instance}</Var>,{" "}
+        <Var>{runtimeModeConfig[configuration.runtimeMode].label.toLowerCase()}</Var>. Change these
+        in the project's settings.
+      </T>
     </p>
   );
 }
@@ -450,12 +481,16 @@ function ActivityList({
   if (activity.type === "unavailable")
     return (
       <p className="text-sm text-destructive">
-        Could not verify the Editaii work on this computer.{" "}
+        <T>Could not verify the Editaii work on this computer.</T>{" "}
         {editaiiJournalProblemMessage(activity.reason)}
       </p>
     );
   if (activity.jobs.length === 0 && activity.blockedConversations.length === 0)
-    return <p className="text-sm text-muted-foreground">No Editaii work on this computer.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        <T>No Editaii work on this computer.</T>
+      </p>
+    );
   return (
     <ul className="grid gap-2 text-sm">
       {activity.jobs.map((job) => {

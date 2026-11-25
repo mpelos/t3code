@@ -36,6 +36,8 @@ import {
   watch,
 } from "./EditaiiT3Adapter.testkit.ts";
 
+// red: classify a single-command launch as message.dispatch → this case failed with a receipt mismatch.
+// red: omit the initial-message receipt → this case failed on the recovered legacy commandIds.
 it.effect("accepts the same launch and queued message once; inspect recovers without writing", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -45,6 +47,7 @@ it.effect("accepts the same launch and queued message once; inspect recovers wit
         const engine = yield* Orchestrator.OrchestratorV2;
         const request = plan("idempotent");
         const { acceptance, turn } = yield* h.start(request);
+        assert.deepEqual(acceptance.commandIds, [request.commandId]);
         assert.deepEqual(yield* adapter.accept(request), acceptance);
         const before = yield* engine.getThreadSnapshot(request.threadId);
         assert.deepEqual(yield* adapter.inspect(request, null), { type: "found", acceptance });
@@ -58,6 +61,40 @@ it.effect("accepts the same launch and queued message once; inspect recovers wit
         assert.equal(after.projection.runs.length, 2);
         assert.equal(after.projection.messages.filter((m) => m.id === queued.messageId).length, 1);
         yield* h.finish(turn, "First answer");
+        const legacy = plan("legacy-launch");
+        yield* engine.dispatch({
+          type: "thread.create",
+          commandId: legacy.commandId,
+          threadId: legacy.threadId,
+          projectId,
+          title: "Legacy launch",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "agent",
+          creationSource: "server",
+        });
+        const initial = CommandId.make(`${legacy.commandId}:initial-message`);
+        yield* engine.dispatch({
+          type: "message.dispatch",
+          commandId: initial,
+          threadId: legacy.threadId,
+          messageId: legacy.messageId,
+          text: legacy.text,
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "defer_start", workspaceStrategy: { type: "root" } },
+          createdBy: "agent",
+          creationSource: "server",
+        });
+        const recovered = yield* adapter.inspect(legacy, null);
+        assert.equal(recovered.type, "found");
+        if (recovered.type === "found") {
+          assert.deepEqual(recovered.acceptance.commandIds, [legacy.commandId, initial]);
+          assert.deepEqual(yield* adapter.accept(legacy), recovered.acceptance);
+        }
       }).pipe(Effect.provide(h.layer));
     }),
   ),
@@ -111,7 +148,7 @@ it.effect("compares the complete acceptance and emits a proven final answer afte
           { ...acceptance, threadId: ThreadId.make("other") },
           { ...acceptance, messageId: MessageId.make("other") },
           { ...acceptance, runId: RunId.make("other") },
-          { ...acceptance, commandIds: acceptance.commandIds.slice(0, 1) },
+          { ...acceptance, commandIds: acceptance.commandIds.slice(0, -1) },
         ])
           assert.equal((yield* adapter.inspect(request, incompatible)).type, "mismatch");
         yield* h.finish(turn, "Result for this run");
@@ -669,6 +706,7 @@ it.effect("answers a request T3 cancelled as not resumable, not as answered else
   ),
 );
 
+// red: propagate the missing projection after deletion → this case failed with EditaiiT3ReadError.
 it.effect("reports a thread deleted between its shell and snapshot reads as lost", () =>
   Effect.scoped(
     Effect.gen(function* () {

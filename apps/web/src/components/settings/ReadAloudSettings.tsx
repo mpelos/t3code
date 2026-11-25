@@ -1,3 +1,4 @@
+import { T, useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import {
@@ -28,9 +29,11 @@ import { SecretInput } from "./SecretInput";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useEnvironments } from "~/state/environments";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
-import { searchableSetting } from "./settingsSearch";
+import { useSearchableSetting } from "./settingsSearch";
 
 export function ReadAloudSettings() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
   const { environments } = useEnvironments();
   const { environmentId } = useAtomValue(narrationContextAtom);
   const environment = environments.find((candidate) => candidate.environmentId === environmentId);
@@ -42,8 +45,10 @@ export function ReadAloudSettings() {
   return (
     <SettingsSection {...searchableSetting("speech")}>
       <SettingsRow
-        title="Read aloud environment"
-        description="Use this environment for read aloud in every chat on this device. Credentials stay on this environment."
+        title={gt("Read aloud environment")}
+        description={gt(
+          "Use this environment for read aloud in every chat on this device. Credentials stay on this environment.",
+        )}
         control={
           <Select
             items={options}
@@ -53,8 +58,8 @@ export function ReadAloudSettings() {
             }}
             disabled={options.length === 0}
           >
-            <SelectTrigger aria-label="Read aloud environment">
-              <SelectValue placeholder="Choose an environment" />
+            <SelectTrigger aria-label={gt("Read aloud environment")}>
+              <SelectValue placeholder={gt("Choose an environment")} />
             </SelectTrigger>
             <SelectPopup>
               {options.map((option) => (
@@ -76,15 +81,15 @@ export function ReadAloudSettings() {
         <SettingsRow
           title={
             connected
-              ? "Loading speech settings…"
+              ? gt("Loading speech settings…")
               : environment
-                ? `Connect to ${environment.label} to configure speech`
-                : "Connect an environment to configure speech"
+                ? gt("Connect to {label} to configure speech", { label: environment.label })
+                : gt("Connect an environment to configure speech")
           }
           description={
             connected
-              ? "Waiting for the environment's configuration."
-              : "Open Settings → Connections to connect the environment running your chats."
+              ? gt("Waiting for the environment's configuration.")
+              : gt("Open Settings → Connections to connect the environment running your chats.")
           }
         />
       )}
@@ -99,6 +104,7 @@ function NarrationForm({
   readonly environmentId: EnvironmentId;
   readonly config: NarrationSettings | null;
 }) {
+  const gt = useGT();
   const current = config;
   const [draft, setDraft] = useState(() => narrationSettingsDraft(current));
   const [pending, setPending] = useState(false);
@@ -126,14 +132,18 @@ function NarrationForm({
     setPending(false);
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : "Could not save speech settings.");
+      setError(cause instanceof Error ? cause.message : gt("Could not save speech settings."));
     } else {
       setDraft({ ...draft, credential: "" });
       setSaved(true);
     }
   }
   return (
-    <SettingsRow id="speech-narration" title={label} description="Listen to the agent's responses.">
+    <SettingsRow
+      id="speech-narration"
+      title={label}
+      description={gt("Listen to the agent's responses.")}
+    >
       <div className="flex max-w-xl flex-col gap-3 py-3">
         <Select
           items={narrationProviderOptions}
@@ -165,29 +175,35 @@ function NarrationForm({
                   current.credential,
                 )}
                 value={draft.credential}
-                placeholder={draft.provider === "google" ? "Service account JSON" : "API key"}
+                placeholder={
+                  draft.provider === "google" ? gt("Service account JSON") : gt("API key")
+                }
                 disabled={disabled}
                 onChange={(event) => changeDraft({ ...draft, credential: event.target.value })}
               />
             ) : null}
             {draft.provider === "google" ? (
               <p className="text-xs text-muted-foreground">
-                Paste a Google Cloud service account JSON key with access to Text-to-Speech. Enable
-                the corresponding API and billing in its project.
+                <T>
+                  Paste a Google Cloud service account JSON key with access to Text-to-Speech.
+                  Enable the corresponding API and billing in its project.
+                </T>
               </p>
             ) : null}
             {draft.provider === "qwen" ? (
               <>
                 <Input
-                  aria-label="Local voice server URL"
+                  aria-label={gt("Local voice server URL")}
                   placeholder="http://127.0.0.1:18320"
                   value={draft.baseUrl}
                   disabled={disabled}
                   onChange={(event) => changeDraft({ ...draft, baseUrl: event.target.value })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Run Qwen3-TTS with MLX Audio on the selected Read aloud environment. This address
-                  belongs to that environment, including when using mobile.
+                  <T>
+                    Run Qwen3-TTS with MLX Audio on the selected Read aloud environment. This
+                    address belongs to that environment, including when using mobile.
+                  </T>
                 </p>
                 <Select
                   items={QWEN_NARRATION_LANGUAGES.map((value) => ({ value, label: value }))}
@@ -197,7 +213,7 @@ function NarrationForm({
                     if (language) changeDraft({ ...draft, language });
                   }}
                 >
-                  <SelectTrigger aria-label="Read aloud language">
+                  <SelectTrigger aria-label={gt("Read aloud language")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectPopup>
@@ -216,7 +232,7 @@ function NarrationForm({
                     if (voice) changeDraft({ ...draft, voice });
                   }}
                 >
-                  <SelectTrigger aria-label="Narration voice">
+                  <SelectTrigger aria-label={gt("Narration voice")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectPopup>
@@ -232,7 +248,7 @@ function NarrationForm({
             {draft.provider === "google" ? (
               <Input
                 aria-label={`${label} language`}
-                placeholder="Language code (pt-BR)"
+                placeholder={gt("Language code (pt-BR)")}
                 value={draft.language}
                 disabled={disabled}
                 onChange={(event) => changeDraft({ ...draft, language: event.target.value })}
@@ -240,13 +256,13 @@ function NarrationForm({
             ) : null}
             {draft.provider !== "qwen" ? (
               <Input
-                aria-label="Narration voice"
+                aria-label={gt("Narration voice")}
                 placeholder={
                   draft.provider === "fish"
-                    ? "Fish Audio voice ID (reference_id)"
+                    ? gt("Fish Audio voice ID (reference_id)")
                     : draft.provider === "elevenlabs"
-                      ? "ElevenLabs voice ID"
-                      : "Voice name"
+                      ? gt("ElevenLabs voice ID")
+                      : gt("Voice name")
                 }
                 value={draft.voice}
                 disabled={disabled}
@@ -263,7 +279,7 @@ function NarrationForm({
                     if (model) changeDraft({ ...draft, fishModel: model });
                   }}
                 >
-                  <SelectTrigger aria-label="Read aloud model">
+                  <SelectTrigger aria-label={gt("Read aloud model")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectPopup>
@@ -275,10 +291,13 @@ function NarrationForm({
                   </SelectPopup>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  Copy the voice ID from a voice on fish.audio. Language is detected automatically.
+                  <T>
+                    Copy the voice ID from a voice on fish.audio. Language is detected
+                    automatically.
+                  </T>
                   {draft.fishModel === "s2.1-pro"
-                    ? " The paid model requires API credit in Fish Audio."
-                    : " The free model is subject to Fish Audio usage limits."}
+                    ? gt(" The paid model requires API credit in Fish Audio.")
+                    : gt(" The free model is subject to Fish Audio usage limits.")}
                 </p>
               </>
             ) : null}
@@ -287,22 +306,26 @@ function NarrationForm({
         {draft.provider !== "disabled" ? (
           <p className="text-xs text-muted-foreground">
             {draft.provider === "qwen"
-              ? "Saving generates a short audio sample on the selected environment to verify the local model."
-              : "Saving tests your credentials with a short request to the selected provider and may use credits."}
+              ? gt(
+                  "Saving generates a short audio sample on the selected environment to verify the local model.",
+                )
+              : gt(
+                  "Saving tests your credentials with a short request to the selected provider and may use credits.",
+                )}
           </p>
         ) : null}
         {!allowed ? (
           <p className="text-sm text-muted-foreground">
-            You need settings access to update this environment's read aloud configuration.
+            <T>You need settings access to update this environment's read aloud configuration.</T>
           </p>
         ) : null}
         {saved ? (
           <p role="status" className="text-sm text-muted-foreground">
             {draft.provider === "disabled"
-              ? "Disabled."
+              ? gt("Disabled.")
               : draft.provider === "qwen"
-                ? "Local narration verified and saved."
-                : "Credentials verified and saved."}
+                ? gt("Local narration verified and saved.")
+                : gt("Credentials verified and saved.")}
           </p>
         ) : null}
         {error ? (
@@ -313,7 +336,7 @@ function NarrationForm({
         <div>
           <Button size="sm" variant="outline" disabled={disabled} onClick={() => void save()}>
             {pending
-              ? "Saving…"
+              ? gt("Saving…")
               : `${draft.provider === "disabled" ? "Save" : "Validate and save"} ${label.toLowerCase()}`}
           </Button>
         </div>

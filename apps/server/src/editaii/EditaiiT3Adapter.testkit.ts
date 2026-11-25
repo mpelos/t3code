@@ -4,6 +4,12 @@
  * worker runs only when the test drains it. Used by the adapter's contract tests and the
  * connector's integration tests.
  */
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
+import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as ServerConfig from "../config.ts";
+import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
@@ -212,6 +218,12 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     getById: () => Effect.succeedSome(project),
   });
   const external = Layer.mergeAll(
+    CheckpointStore.layer.pipe(
+      Layer.provide(VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer))),
+      Layer.provide(ServerConfig.layerTest(cwd, { prefix: "t3-editaii-launch-" })),
+      Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    ),
+    Layer.mock(TaskFolders.TaskFolders)({}),
     SetupTracker.layer,
     RegistryMock.layer(),
     settings,
@@ -341,9 +353,11 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
           updatedAt: now,
         },
       });
-    const waiting = yield* watch(
+    const settled = yield* watch(
       (e) =>
-        e.type === "run.updated" && e.payload.id === turn.runId && e.payload.status === "waiting",
+        e.type === "run.updated" &&
+        e.payload.id === turn.runId &&
+        (e.payload.status === "waiting" || e.payload.status === "completed"),
     );
     yield* Queue.offer(events, {
       type: "provider_turn.updated",
@@ -360,7 +374,7 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
       failure: null,
       threadDisposition: "reusable",
     });
-    yield* Fiber.join(waiting);
+    yield* Fiber.join(settled);
     yield* worker.drain();
   });
   const question = Effect.fn("EditaiiT3Adapter.testQuestion")(function* (

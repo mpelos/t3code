@@ -9,7 +9,7 @@ import {
   inspectNarrationAudio,
   type NarrationPlaybackOptions,
 } from "@t3tools/client-runtime/narration";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { narrationEnvironment, narrationContextAtom } from "../../state/narrationEnvironment";
 import {
   acquireAudioSession,
@@ -101,10 +101,15 @@ export const narrationAtom = Atom.make((get) => {
   const registry = get.registry;
   const controller = new NarrationController<EnvironmentId>({
     synthesize: async (text, environmentId, signal) => {
-      const result = await narrationEnvironment.narrate.run(registry, {
-        environmentId,
-        input: { text, signal },
-      });
+      const result = await runAtomCommand(
+        registry,
+        narrationEnvironment.narrate,
+        {
+          environmentId,
+          input: { text, signal },
+        },
+        { reportFailure: false },
+      );
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       return result.value;
     },

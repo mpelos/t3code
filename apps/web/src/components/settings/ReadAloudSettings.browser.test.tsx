@@ -181,6 +181,7 @@ function environment(id: string): EnvironmentPresentation {
     label: id,
     displayUrl: target.httpBaseUrl,
     relayManaged: false,
+    refusedRouteIds: [],
     entry: { target, profile: Option.none(), enabled: true },
     connection: { phase: "connected", error: null, traceId: null },
     serverConfig: decodeConfig({

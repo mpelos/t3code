@@ -1,5 +1,7 @@
 import { EnvironmentId, SpeechError, AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -10,7 +12,13 @@ import narrationSample from "../../assets/notification-completion.mp3?url";
 const state = vi.hoisted(() => ({
   selected: "speech-host",
   listeners: new Set<() => void>(),
-  synthesize: vi.fn(),
+  synthesize:
+    vi.fn<
+      (
+        registry: unknown,
+        request: { environmentId: EnvironmentId; input: { text: string; signal: AbortSignal } },
+      ) => Promise<AtomCommandResult<Uint8Array, SpeechError>>
+    >(),
 }));
 vi.mock("~/hooks/useSettings", () => ({
   getClientSettings: () => ({ speechEnvironmentId: EnvironmentId.make(state.selected) }),
@@ -33,7 +41,17 @@ vi.mock("~/connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("@t3tools/client-runtime/state/narration", async (original) => ({
   ...(await original<typeof import("@t3tools/client-runtime/state/narration")>()),
   createNarrationEnvironmentCommands: () => ({
-    narrate: { run: (...args: unknown[]) => state.synthesize(...args) },
+    narrate: {
+      label: "speech:narrate",
+      run: (...args: Parameters<typeof state.synthesize>) =>
+        Effect.promise(() => state.synthesize(...args)).pipe(
+          Effect.flatMap((result) =>
+            result._tag === "Success"
+              ? Effect.succeed(result.value)
+              : Effect.failCause(result.cause),
+          ),
+        ),
+    },
   }),
 }));
 vi.mock("~/state/server", async () => {
@@ -309,7 +327,7 @@ it("closes and cancels narration while audio is still being prepared", async () 
     .element(screen.getByRole("region", { name: "Read aloud player" }))
     .not.toBeInTheDocument();
   const request = state.synthesize.mock.calls[0]?.[1];
-  expect(request.input.signal.aborted).toBe(true);
+  expect(request?.input.signal.aborted).toBe(true);
   generated.resolve(AsyncResult.success(new Uint8Array([1, 2, 3])));
   await generated.promise;
   expect(createUrl).not.toHaveBeenCalled();

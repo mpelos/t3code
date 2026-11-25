@@ -1,6 +1,7 @@
+import { T, useGT } from "gt-react-native";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { useAtomValue, useAtomSet } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { View, Pressable } from "react-native";
 import {
@@ -24,12 +25,13 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Menu } from "../../components/ui/Menu";
 import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
-import { updateMobilePreferencesAtom } from "../../state/preferences";
+import { saveMobilePreferences } from "../../state/preferences";
 import { SettingsSection } from "./components/SettingsSection";
 
 export function ReadAloudSettingsRouteScreen() {
+  const gt = useGT();
   return (
-    <SettingsScreen title="Read aloud">
+    <SettingsScreen title={gt("Read aloud")}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
@@ -42,9 +44,10 @@ export function ReadAloudSettingsRouteScreen() {
 }
 
 export function ReadAloudSettingsSection() {
+  const gt = useGT();
   const speech = useAtomValue(narrationContextAtom);
   const { connectedEnvironments } = useRemoteConnectionStatus();
-  const savePreferences = useAtomSet(updateMobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const environment = connectedEnvironments.find(
     (candidate) => candidate.environmentId === speech.environmentId,
   );
@@ -52,7 +55,7 @@ export function ReadAloudSettingsSection() {
     .speech;
   return (
     <SettingsSection
-      title="Read aloud"
+      title={gt("Read aloud")}
       footer="Use the selected environment for read aloud in every chat on this device. Credentials stay on that environment."
     >
       <Menu
@@ -69,12 +72,14 @@ export function ReadAloudSettingsSection() {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Read aloud environment"
+          accessibilityLabel={gt("Read aloud environment")}
           className="min-h-14 flex-row items-center justify-between gap-3 px-4 py-3"
         >
-          <Text className="text-base text-foreground">Read aloud environment</Text>
+          <Text className="text-base text-foreground">
+            <T>Read aloud environment</T>
+          </Text>
           <Text className="shrink text-sm text-foreground-muted">
-            {environment?.environmentLabel ?? "Choose an environment"}
+            {environment?.environmentLabel ?? gt("Choose an environment")}
           </Text>
         </Pressable>
       </Menu>
@@ -87,8 +92,8 @@ export function ReadAloudSettingsSection() {
       ) : (
         <Text className="p-4 text-sm text-foreground-muted">
           {speech.environmentId
-            ? "Connect the selected environment to configure Speech."
-            : "Choose a connected environment to configure Speech."}
+            ? gt("Connect the selected environment to configure Speech.")
+            : gt("Choose a connected environment to configure Speech.")}
         </Text>
       )}
     </SettingsSection>
@@ -102,6 +107,7 @@ function NarrationForm({
   readonly environmentId: EnvironmentId;
   readonly config: NarrationSettings | null;
 }) {
+  const gt = useGT();
   const current = config;
   const [draft, setDraft] = useState(() => narrationSettingsDraft(current));
   const [pending, setPending] = useState(false);
@@ -129,7 +135,7 @@ function NarrationForm({
     setPending(false);
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : "Could not save speech settings.");
+      setError(cause instanceof Error ? cause.message : gt("Could not save speech settings."));
     } else {
       setDraft({ ...draft, credential: "" });
       setSaved(true);
@@ -138,7 +144,7 @@ function NarrationForm({
   function field(name: "credential" | "language" | "voice" | "baseUrl", placeholder: string) {
     return (
       <AppTextInput
-        accessibilityLabel={name === "baseUrl" ? "Local voice server URL" : `${label} ${name}`}
+        accessibilityLabel={name === "baseUrl" ? gt("Local voice server URL") : `${label} ${name}`}
         className="rounded-lg border border-border-subtle px-3 py-2 text-base text-foreground"
         placeholder={placeholder}
         value={draft[name]}
@@ -202,7 +208,9 @@ function NarrationForm({
             disabled={disabled}
             className="min-h-12 flex-row items-center justify-between rounded-lg border border-border-subtle px-3 py-2"
           >
-            <Text className="text-foreground-muted">Provider</Text>
+            <Text className="text-foreground-muted">
+              <T>Provider</T>
+            </Text>
             <Text className="text-foreground">
               {narrationProviderOptions.find((option) => option.value === draft.provider)?.label}
             </Text>
@@ -225,16 +233,20 @@ function NarrationForm({
             : null}
           {draft.provider === "google" ? (
             <Text className="text-sm text-foreground-muted">
-              Paste a service account JSON key with access to Text-to-Speech. Enable the API and
-              billing in its project.
+              <T>
+                Paste a service account JSON key with access to Text-to-Speech. Enable the API and
+                billing in its project.
+              </T>
             </Text>
           ) : null}
           {draft.provider === "qwen" ? (
             <>
               {field("baseUrl", "Local server URL (on the Read aloud environment)")}
               <Text className="text-sm text-foreground-muted">
-                Run Qwen3-TTS with MLX Audio on the selected Read aloud environment. Audio is
-                generated there and sent to this device.
+                <T>
+                  Run Qwen3-TTS with MLX Audio on the selected Read aloud environment. Audio is
+                  generated there and sent to this device.
+                </T>
               </Text>
               {choice(
                 "Language",
@@ -267,10 +279,12 @@ function NarrationForm({
                 changeDraft({ ...draft, fishModel }),
               )}
               <Text className="text-sm text-foreground-muted">
-                Copy the voice ID from a voice on fish.audio. Language is detected automatically.
+                <T>
+                  Copy the voice ID from a voice on fish.audio. Language is detected automatically.
+                </T>
                 {draft.fishModel === "s2.1-pro"
-                  ? " The paid model requires API credit in Fish Audio."
-                  : " The free model is subject to Fish Audio usage limits."}
+                  ? gt(" The paid model requires API credit in Fish Audio.")
+                  : gt(" The free model is subject to Fish Audio usage limits.")}
               </Text>
             </>
           ) : null}
@@ -279,22 +293,26 @@ function NarrationForm({
       {draft.provider !== "disabled" ? (
         <Text className="text-sm text-foreground-muted">
           {draft.provider === "qwen"
-            ? "Saving generates a short audio sample on the selected environment to verify the local model."
-            : "Saving tests your credentials with a short request to the selected provider and may use credits."}
+            ? gt(
+                "Saving generates a short audio sample on the selected environment to verify the local model.",
+              )
+            : gt(
+                "Saving tests your credentials with a short request to the selected provider and may use credits.",
+              )}
         </Text>
       ) : null}
       {!allowed ? (
         <Text className="text-sm text-foreground-muted">
-          You need settings access to update this environment's read aloud configuration.
+          <T>You need settings access to update this environment's read aloud configuration.</T>
         </Text>
       ) : null}
       {saved ? (
         <Text accessibilityRole="alert">
           {draft.provider === "disabled"
-            ? "Disabled."
+            ? gt("Disabled.")
             : draft.provider === "qwen"
-              ? "Local narration verified and saved."
-              : "Credentials verified and saved."}
+              ? gt("Local narration verified and saved.")
+              : gt("Credentials verified and saved.")}
         </Text>
       ) : null}
       {error ? (
