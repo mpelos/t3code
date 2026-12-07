@@ -479,6 +479,8 @@ export const make = Effect.fn("EditaiiMaquina.make")(function* () {
     Layer.succeed(ExternalLauncher.ExternalLauncher, {
       resolveAvailableEditors: () => Effect.succeed([]),
       resolveFileManagerRevealKind: () => Effect.succeed("finder"),
+      resolveSettledAvailableEditors: () => Effect.succeed([]),
+      resolveSettledFileManagerRevealKind: () => Effect.succeed("finder"),
       launchEditor: () => Effect.void,
       launchBrowser: () => Effect.die("unused browser"),
     }),

@@ -1,4 +1,3 @@
-import * as NarrationClient from "@t3tools/client-runtime/state/narration";
 import { Connection } from "@t3tools/client-runtime/connection";
 import { ShellSnapshotLoader } from "@t3tools/client-runtime/state/shell";
 import { PullRequestDiffLoader } from "@t3tools/client-runtime/state/pull-requests";
@@ -6,6 +5,7 @@ import {
   BoundedThreadSnapshotLoader,
   ThreadHistoryController,
 } from "@t3tools/client-runtime/state/threads";
+import { Platform } from "react-native";
 import * as Layer from "effect/Layer";
 import { Atom } from "effect/reactivity";
 
@@ -21,7 +21,6 @@ declare const module: { readonly hot?: FoundationHotModule } | undefined;
 const layerProvidedConnectionPlatform = ConnectionPlatform.layer.pipe(Layer.provide(Runtime.layer));
 
 const layerSnapshotLoader = Layer.mergeAll(
-  NarrationClient.layer,
   PullRequestDiffLoader.layer,
   BoundedThreadSnapshotLoader.layer,
   ShellSnapshotLoader.layer,
@@ -39,11 +38,20 @@ type ConnectionLayerSource =
 const layerProvidedClientConnection = layerSnapshotLoader.pipe(
   Layer.provideMerge(
     Connection.layerWithOptions({
+      routeOrder: Platform.OS === "android" ? "saved" : "responsive",
+      omitKeybindings: true,
+      sparseSettings: true,
       usageLimitSources: true,
+      hostPressure: true,
       usageLimitsCommand: true,
       providerCatalogsOnDemand: true,
       providerCatalogDigests: true,
       providerStatusDeltas: true,
+      modelCapabilityProfiles: true,
+      // Halves idle pings. The timeout is checked on ping ticks, after an unanswered ping
+      // and 15 s with no frame: within 25 s of the last frame (20 s at the 5 s default),
+      // and a host stalled for 10 s can lose the socket (15 s at the default).
+      pingInterval: "10 seconds",
     }),
   ),
   Layer.provideMerge(

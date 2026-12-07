@@ -198,8 +198,11 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
   const repository = CommandReceipts.layer.pipe(Layer.provide(database));
   const receipts = Receipts.layerFromApplicationReceipts.pipe(Layer.provide(repository));
   const settings = Settings.layerTest();
+  const projections = ProjectionStore.layer.pipe(
+    Layer.provide(Layer.merge(database, NodeCrypto.layerDigest)),
+  );
   const threads = Threads.layer.pipe(
-    Layer.provide(Layer.mergeAll(orchestration, receipts, settings)),
+    Layer.provide(Layer.mergeAll(orchestration, receipts, settings, projections)),
   );
   const project = {
     id: projectId,
@@ -246,7 +249,9 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     }),
   );
   const launch = Launch.layer.pipe(
-    Layer.provide(Layer.mergeAll(external, orchestration, threads, receipts)),
+    Layer.provide(
+      Layer.mergeAll(external, orchestration, threads, receipts, projections, NodeServices.layer),
+    ),
   );
   // What the T3 server gives the Editaii (EditaiiRuntime.ts), and the database it all runs on. The
   // projects are a mock that never changes, so the application events need not be the T3's own.
@@ -484,12 +489,7 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     Effect.provide(
       Recovery.layer.pipe(
         Layer.provide(
-          Layer.mergeAll(
-            ProjectionStore.layer,
-            EffectOutbox.layer,
-            IdAllocator.layer,
-            Settings.layerTest(),
-          ),
+          Layer.mergeAll(projections, EffectOutbox.layer, IdAllocator.layer, Settings.layerTest()),
         ),
       ),
     ),

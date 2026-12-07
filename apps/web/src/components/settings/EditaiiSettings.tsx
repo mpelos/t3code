@@ -1,4 +1,4 @@
-import { T, Var, useGT } from "gt-react";
+import { T, Var, useGT, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   type EditaiiActivity,
@@ -85,10 +85,8 @@ function EnvironmentConnection({
     return (
       <p className="px-4 py-3 text-sm text-muted-foreground">
         {AsyncResult.isFailure(result)
-          ? gt(
-              "Could not read this environment's Editaii connection. Reconnect the environment or update T3.",
-            )
-          : gt("Loading Editaii connection…")}
+          ? gt`Could not read this environment's Editaii connection. Reconnect the environment or update T3.`
+          : gt`Loading Editaii connection…`}
       </p>
     );
   return (
@@ -141,7 +139,7 @@ function ConnectionForm({
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
       setError(
-        failure instanceof Error ? failure.message : gt("Could not update the Editaii connection."),
+        failure instanceof Error ? failure.message : gt`Could not update the Editaii connection.`,
       );
     }
   }
@@ -154,11 +152,9 @@ function ConnectionForm({
     setPending(false);
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      setError(
-        failure instanceof Error ? failure.message : gt("Could not disconnect from Editaii."),
-      );
+      setError(failure instanceof Error ? failure.message : gt`Could not disconnect from Editaii.`);
     } else if (result.value === "not_current") {
-      setError(gt("The connection changed since it was shown. Review it and try again."));
+      setError(gt`The connection changed since it was shown. Review it and try again.`);
     }
   }
 
@@ -209,8 +205,8 @@ function ConnectionForm({
         <p className="text-xs text-muted-foreground">
           <T>The origin can only be changed while disconnected.</T>{" "}
           {state.origin
-            ? gt("Saved origin: {origin}", { origin: state.origin })
-            : gt("Save the origin before pairing.")}
+            ? gt`Saved origin: ${{ origin: state.origin }}`
+            : gt`Save the origin before pairing.`}
         </p>
       </form>
       <form
@@ -249,14 +245,14 @@ function ConnectionForm({
       <div className="grid gap-2" role="status" aria-live="polite">
         <p className="text-sm font-medium">
           {state.status === "connected"
-            ? gt("Connected to Editaii")
+            ? gt`Connected to Editaii`
             : state.status === "pairing"
-              ? gt("Waiting for the browser confirmation")
+              ? gt`Waiting for the browser confirmation`
               : state.status === "redeeming"
-                ? gt("Completing pairing…")
+                ? gt`Completing pairing…`
                 : state.status === "error"
-                  ? gt("Connection needs attention")
-                  : gt("Disconnected")}
+                  ? gt`Connection needs attention`
+                  : gt`Disconnected`}
         </p>
         {state.machine && (
           <p className="text-sm text-muted-foreground">
@@ -317,9 +313,7 @@ function ConnectionForm({
         <AlertDialogPopup>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {gt("Disconnect {name} from Editaii?", {
-                name: state.machine?.nome ?? gt("this computer"),
-              })}
+              {gt`Disconnect ${{ name: state.machine?.nome ?? gt`this computer` }} from Editaii?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>This removes the Editaii credentials of this T3 environment.</T>
@@ -394,7 +388,7 @@ function ProjectChoice({
     setPending(false);
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      setError(failure instanceof Error ? failure.message : gt("Could not choose the project."));
+      setError(failure instanceof Error ? failure.message : gt`Could not choose the project.`);
     }
   }
 
@@ -412,7 +406,7 @@ function ProjectChoice({
           <SelectValue>{chosen}</SelectValue>
         </SelectTrigger>
         <SelectPopup>
-          <SelectItem value="" label={gt("No project")}>
+          <SelectItem value="" label={gt`No project`}>
             <T>No project</T>
           </SelectItem>
           {projects.map((project) => (
@@ -444,6 +438,7 @@ function ReadyConfiguration({
   environmentId: EnvironmentId;
   configuration: Extract<EditaiiConfiguration, { readonly type: "ready" }>;
 }) {
+  const m = useMessages();
   const providers = useEnvironmentProviders().get(environmentId) ?? EMPTY_SERVER_PROVIDERS;
   const settings = useEnvironmentSettings(environmentId);
   const { instanceId, model } = configuration.modelSelection;
@@ -464,8 +459,8 @@ function ReadyConfiguration({
           <Var>{modelName}</Var>
         </strong>{" "}
         on <Var>{instance}</Var>,{" "}
-        <Var>{runtimeModeConfig[configuration.runtimeMode].label.toLowerCase()}</Var>. Change these
-        in the project's settings.
+        <Var>{m(runtimeModeConfig[configuration.runtimeMode].label).toLocaleLowerCase()}</Var>.
+        Change these in the project's settings.
       </T>
     </p>
   );

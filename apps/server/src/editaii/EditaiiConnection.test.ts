@@ -169,6 +169,8 @@ const harness = Effect.fn("test.EditaiiConnection.harness")(function* (
     Layer.succeed(ExternalLauncher.ExternalLauncher, {
       resolveAvailableEditors: () => Effect.succeed([]),
       resolveFileManagerRevealKind: () => Effect.succeed("finder"),
+      resolveSettledAvailableEditors: () => Effect.succeed([]),
+      resolveSettledFileManagerRevealKind: () => Effect.succeed("finder"),
       launchEditor: () => Effect.void,
       launchBrowser: (url) =>
         Effect.gen(function* () {

@@ -2,7 +2,6 @@ import { MarkedText, markedTextEnglish, translatableMessage } from "../errors/tr
 import { msg } from "gt-i18n";
 import {
   EnvironmentHttpApi,
-  SpeechError,
   EnvironmentHttpCommonError,
   type EnvironmentAuthInvalidError,
   type EnvironmentConnectApprovalPendingError,
@@ -21,7 +20,6 @@ import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientError } from "effect/http";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
-const isSpeechError = Schema.is(SpeechError);
 const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError);
 
 export class RemoteEnvironmentAuthFetchError extends Schema.TaggedError<RemoteEnvironmentAuthFetchError>()(
@@ -55,10 +53,7 @@ export class RemoteEnvironmentAuthUndeclaredStatusError extends Schema.TaggedErr
 
   get i18nMessage(): MarkedText {
     return [
-      msg("Remote environment endpoint {url} returned undeclared status {status}.", {
-        url: this.requestUrl,
-        status: String(this.status),
-      }),
+      msg`Remote environment endpoint ${{ url: this.requestUrl }} returned undeclared status ${{ status: String(this.status) }}.`,
     ];
   }
 }
@@ -76,10 +71,7 @@ export class RemoteEnvironmentAuthTimeoutError extends Schema.TaggedError<Remote
 
   get i18nMessage(): MarkedText {
     return [
-      msg("Remote environment endpoint {url} timed out after {timeoutMs}ms.", {
-        url: this.requestUrl,
-        timeoutMs: String(this.timeoutMs),
-      }),
+      msg`Remote environment endpoint ${{ url: this.requestUrl }} timed out after ${{ timeoutMs: String(this.timeoutMs) }}ms.`,
     ];
   }
 }
@@ -87,7 +79,6 @@ export class RemoteEnvironmentAuthTimeoutError extends Schema.TaggedError<Remote
 const isRemoteEnvironmentAuthTimeoutError = Schema.is(RemoteEnvironmentAuthTimeoutError);
 
 export type RemoteEnvironmentRequestError =
-  | SpeechError
   | EnvironmentRequestInvalidError
   | EnvironmentAuthInvalidError
   | EnvironmentScopeRequiredError
@@ -121,24 +112,53 @@ export const makeEnvironmentHttpApiClient = (httpBaseUrl: string) =>
     baseUrl: remoteApiBaseUrl(httpBaseUrl),
   });
 
-export const makeEnvironmentHttpApiGroupClient = <
-  Group extends keyof typeof EnvironmentHttpApi.groups,
->(
+type EnvironmentHttpApiGroup = keyof typeof EnvironmentHttpApi.groups;
+
+const buildGroupClient = <Group extends EnvironmentHttpApiGroup>(
+  httpClient: HttpClient.HttpClient,
+  group: Group,
+  baseUrl: string,
+) => HttpApiClient.group(EnvironmentHttpApi, { httpClient, group, baseUrl });
+
+// Building either compiles a codec per endpoint, which on a phone costs more than the request.
+// Both are reused per origin: the API registers no client middleware, so the context a group
+// client captures when built is never read.
+const groupClients = new WeakMap<HttpClient.HttpClient, Map<string, unknown>>();
+const urlBuilders = new Map<string, HttpApiClient.UrlBuilder<typeof EnvironmentHttpApi>>();
+
+export const makeEnvironmentHttpApiGroupClient = <Group extends EnvironmentHttpApiGroup>(
   httpBaseUrl: string,
   group: Group,
 ) =>
-  Effect.flatMap(HttpClient.HttpClient, (httpClient) =>
-    HttpApiClient.group(EnvironmentHttpApi, {
-      httpClient,
-      group,
-      baseUrl: remoteApiBaseUrl(httpBaseUrl),
-    }),
-  );
-
-export const makeEnvironmentHttpApiUrlBuilder = (httpBaseUrl: string) =>
-  HttpApiClient.urlBuilder(EnvironmentHttpApi, {
-    baseUrl: remoteApiBaseUrl(httpBaseUrl),
+  Effect.flatMap(HttpClient.HttpClient, (httpClient) => {
+    const baseUrl = remoteApiBaseUrl(httpBaseUrl);
+    const key = `${group} ${baseUrl}`;
+    let clients = groupClients.get(httpClient);
+    if (clients === undefined) {
+      clients = new Map();
+      groupClients.set(httpClient, clients);
+    }
+    const cached = clients.get(key) as
+      | Effect.Success<ReturnType<typeof buildGroupClient<Group>>>
+      | undefined;
+    if (cached !== undefined) return Effect.succeed(cached);
+    return buildGroupClient(httpClient, group, baseUrl).pipe(
+      Effect.map((client) => {
+        clients.set(key, client);
+        return client;
+      }),
+    );
   });
+
+export const makeEnvironmentHttpApiUrlBuilder = (httpBaseUrl: string) => {
+  const baseUrl = remoteApiBaseUrl(httpBaseUrl);
+  let builder = urlBuilders.get(baseUrl);
+  if (builder === undefined) {
+    builder = HttpApiClient.urlBuilder(EnvironmentHttpApi, { baseUrl });
+    urlBuilders.set(baseUrl, builder);
+  }
+  return builder;
+};
 
 const failRemoteRequest = (
   requestUrl: string,
@@ -147,7 +167,6 @@ const failRemoteRequest = (
   if (isRemoteEnvironmentAuthTimeoutError(cause)) {
     return Effect.fail(cause);
   }
-  if (isSpeechError(cause)) return Effect.fail(cause);
   if (isEnvironmentHttpCommonError(cause)) {
     return Effect.fail(cause);
   }
@@ -155,9 +174,7 @@ const failRemoteRequest = (
     return Effect.fail(
       new RemoteEnvironmentAuthInvalidJsonError({
         ...translatableMessage(
-          msg("Remote environment endpoint returned an invalid response from {url}.", {
-            url: requestUrl,
-          }),
+          msg`Remote environment endpoint returned an invalid response from ${{ url: requestUrl }}.`,
         ),
         cause,
       }),
@@ -173,9 +190,7 @@ const failRemoteRequest = (
     return Effect.fail(
       new RemoteEnvironmentAuthInvalidJsonError({
         ...translatableMessage(
-          msg("Remote environment endpoint returned an invalid response from {url}.", {
-            url: requestUrl,
-          }),
+          msg`Remote environment endpoint returned an invalid response from ${{ url: requestUrl }}.`,
         ),
         cause,
       }),
@@ -184,10 +199,7 @@ const failRemoteRequest = (
   return Effect.fail(
     new RemoteEnvironmentAuthFetchError({
       ...translatableMessage(
-        msg("Failed to fetch remote environment endpoint {url} ({cause}).", {
-          url: requestUrl,
-          cause: String(cause),
-        }),
+        msg`Failed to fetch remote environment endpoint ${{ url: requestUrl }} (${{ cause: String(cause) }}).`,
       ),
       cause,
     }),

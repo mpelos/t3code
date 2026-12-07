@@ -2,6 +2,8 @@
  * What the Editaii settings page tells the person, from the panel the server sends: what a
  * disconnect would end, why new conversations cannot start, and what is under way.
  */
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 import type {
   EditaiiActivity,
   EditaiiConfiguration,
@@ -42,16 +44,20 @@ export function sameTarget(a: EditaiiTarget, b: EditaiiTarget): boolean {
 export function configurationProblem(configuration: EditaiiConfiguration): string | null {
   if (configuration.type === "ready") return null;
   if (configuration.type === "unavailable")
-    return "Could not read this computer's T3 settings or projects, so new Editaii conversations cannot start.";
+    return m(
+      msg`Could not read this computer's T3 settings or projects, so new Editaii conversations cannot start.`,
+    );
   switch (configuration.reason) {
     case "no_project":
-      return "Choose a project so new Editaii conversations can start on this computer.";
+      return m(msg`Choose a project so new Editaii conversations can start on this computer.`);
     case "project_missing":
-      return "The chosen project no longer exists on this computer. Choose another.";
+      return m(msg`The chosen project no longer exists on this computer. Choose another.`);
     case "no_model":
-      return `Set a default model for "${configuration.projectTitle}" in T3.`;
+      return m(msg`Set a default model for "${{ project: configuration.projectTitle }}" in T3.`);
     case "provider_disabled":
-      return `The provider of the default model for "${configuration.projectTitle}" is disabled in T3.`;
+      return m(
+        msg`The provider of the default model for "${{ project: configuration.projectTitle }}" is disabled in T3.`,
+      );
   }
 }
 
