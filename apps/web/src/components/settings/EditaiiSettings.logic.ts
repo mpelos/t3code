@@ -2,8 +2,8 @@
  * What the Editaii settings page tells the person, from the panel the server sends: what a
  * disconnect would end, why new conversations cannot start, and what is under way.
  */
-import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { mSource, msg } from "gt-react";
+import type { MessageResolver } from "~/i18n/messages";
 import type {
   EditaiiActivity,
   EditaiiConfiguration,
@@ -41,7 +41,10 @@ export function sameTarget(a: EditaiiTarget, b: EditaiiTarget): boolean {
 }
 
 /** Why new Editaii conversations cannot start on this computer, or null when they can. */
-export function configurationProblem(configuration: EditaiiConfiguration): string | null {
+export function configurationProblem(
+  configuration: EditaiiConfiguration,
+  m: MessageResolver = mSource,
+): string | null {
   if (configuration.type === "ready") return null;
   if (configuration.type === "unavailable")
     return m(

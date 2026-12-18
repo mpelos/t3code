@@ -49,8 +49,8 @@ import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import * as Registry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as Recovery from "../orchestration-v2/ProviderRuntimeRecoveryService.ts";
-import * as Harness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import * as Harness from "../../testkit/ProviderReplayHarness.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as Settings from "../serverSettings.ts";
 import * as Project from "../project/ProjectService.ts";
@@ -104,20 +104,20 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
   options: { readonly recoverOnStartup?: boolean } = {},
 ) {
   const cwd = yield* checkpointWorkspace(name);
-  const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
-  const started = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2TurnInput>();
+  const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterEvent>();
+  const started = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterTurnInput>();
   const responses: Array<
-    Parameters<ProviderAdapter.ProviderAdapterV2SessionRuntime["respondToRuntimeRequest"]>[0]
+    Parameters<ProviderAdapter.ProviderAdapterSessionRuntime["respondToRuntimeRequest"]>[0]
   > = [];
-  const provider: ProviderAdapter.ProviderAdapterV2["Service"] = {
+  const provider: ProviderAdapter.ProviderAdapter["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: Effect.fn("EditaiiT3Harness.openSession")(function* (input) {
       const now = yield* DateTime.now;
       const startTurn = Effect.fn("EditaiiT3Harness.startTurn")(function* (
-        turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+        turn: ProviderAdapter.ProviderAdapterTurnInput,
       ) {
         yield* Queue.offer(started, turn);
         yield* Queue.offer(events, {
@@ -147,7 +147,7 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
           status: "ready",
           cwd,
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: CodexProviderCapabilities,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -230,7 +230,7 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     SetupTracker.layer,
     RegistryMock.layer(),
     settings,
-    IdAllocator.layer,
+    IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
     Layer.mock(CloneTracker.ProjectCloneTracker)({ get: () => Effect.succeed(null) }),
     Layer.mock(Terminal.TerminalManager)({ close: () => Effect.void }),
     projects,
@@ -304,7 +304,7 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     return { acceptance, turn: yield* beginTurn(released) };
   });
   const finish = Effect.fn("EditaiiT3Adapter.testFinish")(function* (
-    turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+    turn: ProviderAdapter.ProviderAdapterTurnInput,
     text: string | null,
     withTurnItem = true,
   ) {
@@ -383,7 +383,7 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     yield* worker.drain();
   });
   const question = Effect.fn("EditaiiT3Adapter.testQuestion")(function* (
-    turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+    turn: ProviderAdapter.ProviderAdapterTurnInput,
     kind: "question" | "approval" | "not_resumable" | "message",
     name: string = kind,
     questions: ReadonlyArray<OrchestrationV2UserInputQuestion> = ["constructor", "__proto__"].map(
@@ -489,13 +489,18 @@ export const harness = Effect.fn("EditaiiT3Adapter.testHarness")(function* (
     Effect.provide(
       Recovery.layer.pipe(
         Layer.provide(
-          Layer.mergeAll(projections, EffectOutbox.layer, IdAllocator.layer, Settings.layerTest()),
+          Layer.mergeAll(
+            projections,
+            EffectOutbox.layer,
+            IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom)),
+            Settings.layerTest(),
+          ),
         ),
       ),
     ),
   );
   const endRun = Effect.fn("EditaiiT3Adapter.testEndRun")(function* (
-    turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+    turn: ProviderAdapter.ProviderAdapterTurnInput,
     status: "failed" | "cancelled",
   ) {
     const engine = yield* Orchestrator.OrchestratorV2;

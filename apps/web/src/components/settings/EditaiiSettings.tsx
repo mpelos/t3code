@@ -372,7 +372,7 @@ function ProjectChoice({
   const choose = useAtomCommand(editaiiEnvironment.chooseProject, { reportFailure: false });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const problem = configurationProblem(configuration);
+  const problem = configurationProblem(configuration, useMessages());
   const chosen =
     projectId === null
       ? "No project"

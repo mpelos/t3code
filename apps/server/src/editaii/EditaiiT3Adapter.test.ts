@@ -746,7 +746,7 @@ it.effect("reports a thread deleted between its shell and snapshot reads as lost
 );
 
 const answerTo = (
-  turn: ProviderAdapter.ProviderAdapterV2TurnInput,
+  turn: ProviderAdapter.ProviderAdapterTurnInput,
   requestId: RuntimeRequestId,
 ): Adapter.AnswerPlan => ({
   version: 1,
